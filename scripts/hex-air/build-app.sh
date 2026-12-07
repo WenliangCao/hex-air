@@ -10,9 +10,19 @@ name="Hex Air"
 bundle_id=$(sed -n 's/^pub const HEX_AIR_BUNDLE_ID: &str = "\(.*\)";$/\1/p' "$root/src/app_paths.rs")
 [ -n "$bundle_id" ] || { echo "no HEX_AIR_BUNDLE_ID in src/app_paths.rs" >&2; exit 1; }
 
+# huacnlee/cargo builds outside target/, so crates/capture/build.rs leaves
+# scrawl-helper in that directory, not in target/release where upstream's script
+# copies it from. Link the two.
+build_dir=$(cargo metadata --no-deps --locked --format-version 1 --manifest-path "$root/Cargo.toml" | plutil -extract build_directory raw -)
+if [ "$build_dir" != "$root/target" ]; then
+  mkdir -p "$root/target/release"
+  ln -sfn "$build_dir/release/scrawl-helper" "$root/target/release/scrawl-helper"
+fi
+
 # HEX_AIR marks the binary (src/app_paths.rs). The stable channel keeps
 # developer tools hidden, as in a released Hex.
-built=$(HEX_AIR=1 HEX_BUILD_CHANNEL=stable HEX_RELEASE_UNSIGNED=1 "$root/scripts/build-app.sh" | tail -n 1)
+output=$(HEX_AIR=1 HEX_BUILD_CHANNEL=stable HEX_RELEASE_UNSIGNED=1 "$root/scripts/build-app.sh")
+built=$(printf '%s\n' "$output" | tail -n 1)
 bundle="$root/target/app/$name.app"
 rm -rf "$bundle"
 mv "$built" "$bundle"

@@ -50,9 +50,8 @@ jobs:
         run: xcrun --sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
       - name: Build Hex Air.app
         run: |
-          bundle=$(scripts/hex-air/build-app.sh | tail -n 1)
+          bundle=$(scripts/hex-air/build-app.sh)
           "$bundle/Contents/MacOS/hex" --version
-          scripts/smoke-macos-app.sh "$bundle"
           mkdir -p dist
           ditto -c -k --keepParent "$bundle" dist/Hex-Air.zip
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -61,3 +60,5 @@ jobs:
           path: dist/Hex-Air.zip
           retention-days: 30
           if-no-files-found: error
+      - name: Smoke test
+        run: scripts/smoke-macos-app.sh "target/app/Hex Air.app"
