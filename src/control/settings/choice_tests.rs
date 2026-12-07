@@ -142,6 +142,10 @@ fn every_choice_key_matches_its_enum_serde_names() {
             "transcription_device" => serde_names(&TranscriptionDevice::ALL),
             "indicator_position" => serde_names(&IndicatorPosition::ALL),
             "updates.channel" => serde_names(&UpdateChannel::ALL),
+            "remote_transcription.protocol" => {
+                use crate::transcription::remote::Protocol;
+                serde_names(&[Protocol::OpenAi, Protocol::VercelGateway])
+            }
             #[cfg(hex_capture)]
             "capture.transcriber" => serde_names(&crate::app_settings::CaptureTranscriber::ALL),
             other => panic!(
