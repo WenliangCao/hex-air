@@ -1,3 +1,21 @@
+# Hex Air
+
+Hex Air is [Hex](https://github.com/anomalyco/hex) with one addition: cloud speech models
+through your own API, beside Hex's local ones. Everything else is Hex.
+
+- **OpenAI Compatible**: any server with `/audio/transcriptions`
+- **Vercel AI Gateway**: any transcription model the gateway lists
+
+Set it up in Settings › General › Cloud transcription: protocol, base URL, API key, model
+ID, and language. No local model has to be downloaded. The key is kept in the macOS
+Keychain. While a cloud model is selected, dictation and meeting audio goes to that server.
+
+Hex Air is an independent build, not affiliated with Hex's authors. Hex is copyright
+© 2026 Christopher Langton and used under the [MIT License](LICENSE). Building, installing,
+and following upstream are described in [AGENTS.md](AGENTS.md). Hex's own README follows.
+
+---
+
 # Hex
 
 <a href="https://opencode.ai"><picture><source media="(prefers-color-scheme: dark)" srcset="https://opencode.ai/brand/badges/opencode-built-with-g-dark-20.svg"><img alt="Built with OpenCode" src="https://opencode.ai/brand/badges/opencode-built-with-g-light-20.svg" height="20" /></picture></a>

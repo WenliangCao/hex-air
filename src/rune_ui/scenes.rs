@@ -423,6 +423,15 @@ pub(super) const SCENES: &[Scene] = &[
     }),
     // macOS and Windows surfaces, from preview data (see `platform`).
     ("mac-settings", |ui| *ui = mac_fixture()),
+    // Hex Air's Cloud transcription: its row, then its sheet.
+    ("mac-remote-transcription-row", |ui| {
+        *ui = mac_fixture();
+        remote_model::fixture(ui, false);
+    }),
+    ("mac-remote-transcription", |ui| {
+        *ui = mac_fixture();
+        remote_model::fixture(ui, true);
+    }),
     // Paste last dictation changed from its default, then off: Reset brings
     // the default back.
     ("mac-settings-reset", |ui| {

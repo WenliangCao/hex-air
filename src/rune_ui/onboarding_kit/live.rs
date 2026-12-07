@@ -90,6 +90,9 @@ pub(crate) struct Live {
     pub(crate) model_step: ModelStep,
     /// The scan for models on this computer hasn't answered yet.
     scanning: bool,
+    /// Hex Air: the first page asks for a cloud or a local model, and
+    /// nothing downloads until the person answers.
+    pub(crate) asks_source: bool,
     pub(crate) practice: Practice,
     /// The model and language this run downloads.
     choice: TranscriptionSelection,
@@ -178,7 +181,12 @@ impl Live {
 
     /// The story waits on the download page for the model step.
     pub(crate) fn holds(&self) -> bool {
-        self.scanning || self.model_step.holds()
+        self.asks_source || self.scanning || self.model_step.holds()
+    }
+
+    /// Whether a page may promise that audio stays on this computer.
+    pub(crate) fn is_local(&self) -> bool {
+        !self.asks_source && self.choice.model != TranscriptionModelId::Remote
     }
 
     /// The language capsule switches languages only when the system
@@ -396,6 +404,10 @@ pub(in crate::rune_ui) fn open(ui: &mut Ui) {
         models: Vec::new(),
         model_step: ModelStep::None,
         scanning: false,
+        asks_source: crate::transcription::remote::AVAILABLE
+            && ui.live()
+            && !had_model
+            && tour_step == TourStep::Welcome,
         practice: Practice::Waiting,
         choice,
         alternate,
@@ -832,6 +844,43 @@ pub(super) fn cycle_language(ui: &mut Ui) {
     live.checked = None;
     let choice = live.choice.clone();
     choose(ui, &choice);
+}
+
+/// Whether the first page still waits for cloud or local.
+pub(in crate::rune_ui) fn asks_source(ui: &Ui) -> bool {
+    ui.first_run
+        .as_ref()
+        .and_then(|s| s.live.as_ref())
+        .is_some_and(|live| live.asks_source)
+}
+
+/// "Download a local model": the first run goes on as upstream's does.
+pub(super) fn use_local(ui: &mut Ui) {
+    if let Some(live) = ui.first_run.as_mut().and_then(|s| s.live.as_mut()) {
+        live.asks_source = false;
+    }
+}
+
+/// Cloud transcription was saved during the first run: it needs no download,
+/// so the story moves on with it.
+pub(in crate::rune_ui) fn use_remote(ui: &mut Ui, selection: &TranscriptionSelection) {
+    let Some(s) = ui.first_run.as_mut() else {
+        return;
+    };
+    s.had_model = true;
+    if let Some(live) = s.live.as_mut() {
+        live.asks_source = false;
+        live.choice = selection.clone();
+        live.alternate = None;
+        live.checked = None;
+        live.model_step = ModelStep::None;
+    }
+    ui.found.models.clear();
+    ui.found.picked = None;
+    // The tour must not start its own download before this one is saved.
+    if let Some(tour) = &mut ui.tour {
+        tour.flow.pick_replaced();
+    }
 }
 
 /// Picks row `index` of the model step's list and starts it.

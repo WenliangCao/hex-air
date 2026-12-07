@@ -35,6 +35,7 @@ pub(crate) mod preparation;
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 pub(crate) mod prompt_echo;
 pub(crate) mod readiness;
+pub(crate) mod remote;
 pub(crate) mod service;
 pub(crate) mod speech_detector;
 pub(crate) mod stream;
@@ -84,6 +85,7 @@ pub struct SpeechBackend {
 pub enum Transcriber {
     Gguf(Box<Parakeet>),
     AppleSpeech(AppleSpeech),
+    Remote(remote::RemoteTranscriber),
 }
 
 #[cfg(target_os = "macos")]
@@ -105,6 +107,9 @@ impl Transcriber {
                 .map(Box::new)
                 .map(Self::Gguf),
             ModelRuntime::AppleSpeech => AppleSpeech::load(selection).map(Self::AppleSpeech),
+            ModelRuntime::Remote => {
+                remote::RemoteTranscriber::load(&selection.language).map(Self::Remote)
+            }
         }
     }
 
@@ -112,6 +117,10 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.matches_selection(selection),
             Self::AppleSpeech(model) => model.matches_selection(selection),
+            Self::Remote(model) => {
+                selection.model == TranscriptionModelId::Remote
+                    && model.is_current(&selection.language)
+            }
         }
     }
 
@@ -120,7 +129,7 @@ impl Transcriber {
     pub fn prewarm(&mut self) -> Result<()> {
         match self {
             Self::Gguf(model) => model.prewarm(),
-            Self::AppleSpeech(_) => Ok(()),
+            Self::AppleSpeech(_) | Self::Remote(_) => Ok(()),
         }
     }
 
@@ -133,6 +142,10 @@ impl Transcriber {
                 model.transcribe(&samples)
             }
             Self::AppleSpeech(model) => model.transcribe(&samples).map(|result| result.text),
+            Self::Remote(model) => {
+                crate::dictation::pad_for_parakeet(&mut samples);
+                model.transcribe(&samples)
+            }
         }
     }
 
@@ -167,7 +180,28 @@ impl Transcriber {
                     })
             }
             Self::AppleSpeech(model) => model.transcribe(&samples),
+            Self::Remote(_) => self.transcribe_whole(samples),
         }
+    }
+
+    /// A remote model's text as one segment over the clip: its protocols
+    /// share no timings.
+    fn transcribe_whole(&mut self, samples: Vec<f32>) -> Result<Transcript> {
+        let end_ms = samples.len() as i64 / 16;
+        let text = self.transcribe(samples)?;
+        let segments = (!text.is_empty())
+            .then(|| TranscriptSegment {
+                start_ms: 0,
+                end_ms,
+                text: text.clone(),
+            })
+            .into_iter()
+            .collect();
+        Ok(Transcript {
+            text,
+            segments,
+            words: Vec::new(),
+        })
     }
 
     /// A complete clip with its native timings, padded exactly as
@@ -180,6 +214,7 @@ impl Transcriber {
             }
             // Apple Speech segments the whole clip itself.
             Self::AppleSpeech(model) => model.transcribe(&samples),
+            Self::Remote(_) => self.transcribe_whole(samples),
         }
     }
 
@@ -189,6 +224,7 @@ impl Transcriber {
         match self {
             Self::Gguf(model) => model.timestamps(),
             Self::AppleSpeech(_) => crate::transcription::transcript::TimestampLevel::Segment,
+            Self::Remote(_) => crate::transcription::transcript::TimestampLevel::None,
         }
     }
 }
@@ -237,6 +273,7 @@ impl WarmTranscriber {
         match &self.active {
             Some(Transcriber::Gguf(model)) => model.model_id(),
             Some(Transcriber::AppleSpeech(_)) => Some(TranscriptionModelId::AppleSpeech),
+            Some(Transcriber::Remote(_)) => Some(TranscriptionModelId::Remote),
             None => None,
         }
     }

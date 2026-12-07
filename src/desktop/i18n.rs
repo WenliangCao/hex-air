@@ -366,6 +366,17 @@ pub(crate) fn tr(english: &str) -> &str {
     table.get(english).copied().unwrap_or(english)
 }
 
+/// Hex Air's own strings, beside their Chinese: every other language reads
+/// English, and upstream's tables stay untouched.
+pub(crate) fn en_zh<'a>(english: &'a str, chinese: &'a str) -> &'a str {
+    let column = current();
+    if column == column_for_code("zh") || column == TRADITIONAL_CHINESE_COLUMN {
+        chinese
+    } else {
+        english
+    }
+}
+
 /// A menu label in the interface language: macOS's title case in English
 /// (`english_title`), else the window's sentence-case label translated, with
 /// the title's trailing `…` kept.

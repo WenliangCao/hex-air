@@ -108,6 +108,8 @@ pub(super) fn poll(ui: &mut Ui) -> bool {
         if choosing && ui.found.recommended.is_none() {
             ui.found.recommended = Some(ui.settings.transcription.clone());
         }
+        // Hex Air asks cloud or local before anything downloads.
+        let held = held || super::onboarding_kit::live::asks_source(ui);
         if let Some(tour) = &mut ui.tour {
             tour.flow.hold_download(held);
         }

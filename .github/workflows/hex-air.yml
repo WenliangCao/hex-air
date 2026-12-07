@@ -1,0 +1,63 @@
+name: Hex Air
+
+# Hex Air's only workflow: the macOS app, ad-hoc signed, as this run's
+# artifact. `scripts/hex-air/install.sh` signs and installs it. Started by
+# hand, because macOS minutes cost ten times Linux ones in a private
+# repository. Every upstream workflow stays disabled (AGENTS.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hex-air-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS arm64
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      HEX_NO_AUDIO: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
+        with:
+          toolchain: stable
+      - name: Install huacnlee/cargo
+        run: |
+          curl -fsSL https://huacnlee.github.io/cargo/install.sh | sh -s -- --version 0.103.0-2
+          echo "${CARGO_HOME:-$HOME/.cargo}/bin" >> "$GITHUB_PATH"
+      - name: Check cargo
+        id: cargo
+        run: |
+          cargo -V | grep huacnlee/cargo
+          echo "rustc=$(rustc -vV | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ~/.cargo/targets/shared-deps/
+          key: hex-air-${{ steps.cargo.outputs.rustc }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: hex-air-${{ steps.cargo.outputs.rustc }}-
+      - name: Install the Metal toolchain
+        run: xcrun --sdk macosx metal --version || xcodebuild -downloadComponent MetalToolchain
+      - name: Build Hex Air.app
+        run: |
+          bundle=$(scripts/hex-air/build-app.sh | tail -n 1)
+          "$bundle/Contents/MacOS/hex" --version
+          scripts/smoke-macos-app.sh "$bundle"
+          mkdir -p dist
+          ditto -c -k --keepParent "$bundle" dist/Hex-Air.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: hex-air-macos-arm64
+          path: dist/Hex-Air.zip
+          retention-days: 30
+          if-no-files-found: error

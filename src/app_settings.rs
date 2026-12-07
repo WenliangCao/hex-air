@@ -348,6 +348,8 @@ pub struct AppSettings {
     pub terminal_paste_hotkey: Option<HotkeyBinding>,
     pub show_dock_icon: bool,
     pub transcription: TranscriptionSelection,
+    /// Hex Air: the server `TranscriptionModelId::Remote` sends audio to.
+    pub remote_transcription: crate::transcription::remote::RemoteSettings,
     pub chinese_script: ChineseScript,
     #[serde(default = "chinese::default_cjk_spacing")]
     pub cjk_spacing: bool,
@@ -516,6 +518,7 @@ impl Default for AppSettings {
             terminal_paste_hotkey: None,
             show_dock_icon: true,
             transcription: default_transcription(),
+            remote_transcription: Default::default(),
             chinese_script: ChineseScript::default(),
             cjk_spacing: chinese::default_cjk_spacing(),
             clean_up_what_i_say: dictation_defaults::default_clean_up_what_i_say(),
@@ -583,7 +586,8 @@ impl KeyboardModelChoice {
         }
         let model = crate::transcription::models::validate(&selection)?;
         match model.runtime {
-            crate::transcription::models::ModelRuntime::Gguf(_) => Ok(()),
+            crate::transcription::models::ModelRuntime::Gguf(_)
+            | crate::transcription::models::ModelRuntime::Remote => Ok(()),
             crate::transcription::models::ModelRuntime::AppleSpeech => {
                 Err(eyre!("{} can't be switched to by input source", model.name))
             }
@@ -945,6 +949,7 @@ impl AppSettings {
             runtime: self.runtime_hotkeys(),
             settings: Some(Arc::new(self.clone())),
         };
+        crate::transcription::remote::apply(&self.remote_transcription);
         // An import that can't run stays saved; the listener runs the
         // default model until it is fixed.
         set_transcription_selection(&crate::transcription::custom_models::runnable(

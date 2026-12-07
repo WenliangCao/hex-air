@@ -275,7 +275,9 @@ pub(crate) fn install<S: 'static>(app: &mut rune::App<S>, place: Place) {
 /// refusal the person must act on. Nothing else tells them why their words
 /// never landed.
 fn notifies_with(lab: bool, message: &str) -> bool {
-    lab || crate::paste::refused_by_macos(message) || crate::paste::blocked_by_windows(message)
+    lab || crate::paste::refused_by_macos(message)
+        || crate::paste::blocked_by_windows(message)
+        || crate::transcription::remote::is_failure(message)
 }
 
 fn notifies(message: &str) -> bool {

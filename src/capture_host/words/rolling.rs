@@ -49,8 +49,12 @@ impl Rolling {
             return None;
         }
         let (_, selection) = crate::app_settings::transcription_selection();
-        // Even when "Hex's model" is selected, Apple Speech stays single-shot.
-        if selection.model == TranscriptionModelId::AppleSpeech {
+        // Even when "Hex's model" is selected, Apple Speech and a remote
+        // model stay single-shot.
+        if matches!(
+            selection.model,
+            TranscriptionModelId::AppleSpeech | TranscriptionModelId::Remote
+        ) {
             return None;
         }
         let engine = DICTATION_ENGINE

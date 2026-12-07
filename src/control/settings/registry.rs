@@ -319,6 +319,21 @@ pub(super) const KEYS: &[Key] = &[
         MODEL_CHANGE,
     ),
     key(
+        "remote_transcription.protocol",
+        Kind::Choice(&["openai", "vercel_ai_gateway"]),
+        "How Hex Air talks to the remote speech model's server (macOS)",
+    ),
+    key(
+        "remote_transcription.base_url",
+        Kind::Text,
+        "The remote speech model's API address; its key is saved per server, in Settings",
+    ),
+    key(
+        "remote_transcription.model",
+        Kind::Text,
+        "The remote speech model's ID, such as microsoft/mai-transcribe-2.5",
+    ),
+    key(
         "chinese_script",
         Kind::Choice(&["simplified", "traditional_tw", "traditional_hk"]),
         "How Chinese dictation writes characters: simplified (the default), \

@@ -1,3 +1,56 @@
+# Hex Air
+
+This repository is **Hex Air**: [Hex](https://github.com/anomalyco/hex) plus cloud
+transcription, for its owner's own Mac. It is an independent repository with Hex's
+full history, not a GitHub fork. Hex's own guide follows below and still describes
+the code; where the two differ, this section wins.
+
+- **Keep it Hex.** Add only what cloud transcription needs. Leave upstream's
+  architecture, features, UI, and goldens as they are, and keep Hex Air's code in its own
+  files, so upstream merges stay easy. Keep `LICENSE` (MIT) and every copyright notice.
+- **Code style.** Simple, low-complexity, production-friendly code: explicit behavior,
+  small APIs, clear names, no heavy abstractions or large dependencies for small features.
+- **Cargo.** For every Rust build, check, test, run, benchmark or lint, use plain `cargo`:
+  on every machine it is huacnlee/cargo, a drop-in Cargo fork that shares one self-pruning
+  build directory across all worktrees and projects. Never use `mbx`; never set
+  `--target-dir`, `CARGO_TARGET_DIR` or `build.target-dir` (they are ignored); never delete
+  `target` or run `cargo clean` to save space. If `cargo -V` does not mention
+  `huacnlee/cargo`, stop and report it instead of working around it.
+- **Build in the cloud, not on the Mac.** Check and test on a Linux server; build the app
+  with the `Hex Air` workflow (`gh workflow run hex-air.yml`, started by hand: macOS
+  minutes are costly). Then `scripts/hex-air/install.sh` downloads, signs, and installs it.
+- **`gh` picks upstream by default** because of the `upstream` remote. In a new clone, first run
+  `gh repo set-default WenliangCao/hex-air`, or `gh workflow` and `gh run` act on Hex itself.
+- **Branches.** Work on `main`; upstream's `dev`/`production`, PR, and release rules don't
+  apply here. Never push to `upstream`.
+
+## Where Hex Air's code is
+
+- `src/transcription/remote.rs`, `remote/key.rs`, `remote/tests.rs`: both protocols, the
+  Keychain, and tests against a local server. It plugs in as `ModelRuntime::Remote` and
+  `TranscriptionModelId::Remote` (saved as `remote`).
+- `src/rune_ui/remote_model.rs`: General's Cloud transcription row and its sheet. The first
+  run asks cloud or local before it downloads anything (`Live::asks_source`).
+- `src/app_paths.rs` `is_hex_air()`: the name, bundle ID, and data folder (`hex-air`), and
+  no updates from upstream.
+- `scripts/hex-air/` and `.github/workflows/hex-air.yml`: the app and its installer.
+
+Rules: no code per model (a provider's language field in `gateway_language` is the one
+exception); the API key never goes in `settings.json`, logs, or errors, and belongs to one
+server; Hex Air's strings use `i18n::en_zh`, not upstream's tables.
+
+## Following upstream
+
+```sh
+git fetch upstream dev && git merge upstream/dev
+```
+
+Then check on Linux, build, and install. GitHub may enable workflows the merge adds:
+`gh workflow list` must show only `Hex Air`, so disable any other with
+`gh workflow disable`. Leave the files alone, which keeps merges clean.
+
+---
+
 <!-- tallow -->
 # Hex Agent Guide
 

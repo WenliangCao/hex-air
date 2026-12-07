@@ -82,10 +82,7 @@ pub(super) fn stream_model_prepare_with(
     }
     let canceled = Arc::new(AtomicBool::new(false));
     let downloaded = Arc::new(AtomicU64::new(0));
-    let initial_stage = if matches!(
-        &model.runtime,
-        crate::transcription::models::ModelRuntime::AppleSpeech
-    ) {
+    let initial_stage = if !model.runtime.is_gguf() {
         crate::transcription::models::ModelPreparationStage::Loading as u8
     } else {
         crate::transcription::models::ModelPreparationStage::Downloading as u8

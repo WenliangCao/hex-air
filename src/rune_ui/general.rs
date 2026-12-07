@@ -144,6 +144,7 @@ pub(super) fn basics(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Option<El> {
     };
     let (description, control) = match (missing_model(ui), checking) {
         (Some(_), Some(label)) => (Some((label.to_string(), p.muted())), picker_button),
+        (Some(_), None) if let Some(missing) = super::remote_model::missing(ui, p) => missing,
         // Hex can't listen without the selected model: say so, with the
         // download's progress, or Download and Add model file… when none
         // runs, as after Continue without a model (#894).
@@ -205,6 +206,7 @@ pub(super) fn basics(ui: &Ui, p: Paint, layer: &mut Vec<El>) -> Option<El> {
         )
         .into(),
     );
+    rows.extend(super::remote_model::row(ui, p));
     let vocabulary_note = super::vocabulary::unused_note(ui);
     rows.push(
         icon_row(

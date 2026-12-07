@@ -61,6 +61,7 @@ mod picker;
 mod platform;
 mod platform_settings;
 mod practice;
+mod remote_model;
 mod scenes;
 #[cfg(hex_capture)]
 mod scrawl;
@@ -548,6 +549,7 @@ pub(crate) struct Ui {
     paste_preview: paste_picker::Preview,
     capture: Capture,
     vocabulary: vocabulary::VocabularyEditor,
+    remote: remote_model::RemoteEditor,
     /// The model the service was last seen preparing, and since when.
     preparing: Option<(TranscriptionModelId, Instant)>,
     /// When a text field last changed without being saved.
@@ -698,6 +700,7 @@ impl Ui {
             paste_preview: paste_picker::Preview::default(),
             capture: Capture::Idle,
             vocabulary,
+            remote: remote_model::RemoteEditor::default(),
             preparing: None,
             draft_since: None,
             duck_volume_drag: None,
@@ -1113,6 +1116,7 @@ impl Ui {
             Modal::Explainer => {}
             Modal::SoundSets => sound_sets::on_close(self),
             Modal::Vocabulary => vocabulary::on_close(self),
+            Modal::Remote => remote_model::on_close(self),
             Modal::Calls => calls::on_close(self),
             Modal::HistoryStats => {}
             #[cfg(hex_capture)]
@@ -1219,7 +1223,8 @@ fn on_key(ui: &mut Ui, event: &rune::KeyEvent, tx: &mut Tx) -> bool {
     if let Some(modal) = ui.modal {
         // A row's open menu inside Calls or Auto-send rules closes before the sheet itself.
         let inner_menu = (modal == Modal::Calls && matches!(ui.open, Some(Menu::Call(_))))
-            || (modal == Modal::Picker && ui.open == Some(Menu::Pick("picker-language")));
+            || (modal == Modal::Picker && ui.open == Some(Menu::Pick("picker-language")))
+            || (modal == Modal::Remote && remote_model::is_menu(ui.open));
         #[cfg(hex_capture)]
         let inner_menu = inner_menu
             || (modal == Modal::RoutingRules && scrawl::routing_rules::is_routing_menu(ui.open));
@@ -1340,6 +1345,7 @@ fn poll(ui: &mut Ui, clock: f64, tx: &mut Tx) -> bool {
     changed |= meetings::poll_import(ui);
     changed |= meetings::audio_source::poll(ui, clock);
     changed |= vocabulary::poll(ui);
+    changed |= remote_model::poll(ui);
     // Labs › Screenshots' folder chooser, on macOS.
     #[cfg(all(target_os = "macos", hex_capture))]
     {
@@ -1565,12 +1571,16 @@ fn view(ui: &Ui, cx: &mut Cx<Ui>) -> El {
         }
         #[cfg(hex_capture)]
         Some(Modal::RoutingRules) => layer.extend(scrawl::routing_rules::modal(ui, p)),
-        None => {}
+        // Drawn below, over the first run, which also opens it.
+        Some(Modal::Remote) | None => {}
     }
     #[cfg(all(target_os = "macos", hex_capture))]
     layer.extend(paste_picker::preview(ui, p));
     if let Some(first_run) = onboarding_kit::live::overlay(ui, p, cx.is_reduced_motion()) {
         layer.push(first_run);
+    }
+    if ui.is_modal(Modal::Remote) {
+        layer.extend(remote_model::modal(ui, p));
     }
     find_popover::layer(ui, p, &mut layer);
     // A file drag shows over everything else in the window, the first run

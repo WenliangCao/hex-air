@@ -712,7 +712,9 @@ pub fn classify_tccutil_reset(code: Option<i32>, stderr: &str) -> TccResetOutcom
 /// Fallback bundle identifier when `NSBundle.mainBundle.bundleIdentifier` is
 /// unavailable (such as a loose binary).
 pub fn default_mac_bundle_id(test_build: Option<&str>) -> &'static str {
-    if test_build == Some("1") {
+    if crate::app_paths::is_hex_air() {
+        crate::app_paths::HEX_AIR_BUNDLE_ID
+    } else if test_build == Some("1") {
         "anomaly.hex.test"
     } else {
         "anomaly.hex"

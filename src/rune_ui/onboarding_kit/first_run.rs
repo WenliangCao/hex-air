@@ -31,7 +31,7 @@ use super::pill::{CAPSULE, FLY, PILL, after_flight, language_capsule, pill, slot
 use super::sparks::impacts;
 use super::stories::{Onboard, Step, is_live_window};
 use super::{live, permissions, versus};
-use crate::desktop::i18n::{tr, tr_fill};
+use crate::desktop::i18n::{en_zh, tr, tr_fill};
 
 const TOP_BAR: f32 = 48.0;
 /// Between the split layout's heading column and its stage.
@@ -438,7 +438,57 @@ fn hold(p: Paint, s: &Onboard, sentence: &str, down: bool) -> El {
         ))
 }
 
+/// Hex Air's first question, before anything downloads: a cloud model
+/// through the person's own API, or a local one as upstream sets up.
+fn source_page(p: Paint, s: &Onboard) -> El {
+    let choice = |key: &str, label: &str, variant, press: fn(&mut super::super::Ui)| {
+        Button::new(label)
+            .variant(variant)
+            .on_press(press)
+            .build_push(p.k)
+            .key(key.to_owned())
+    };
+    col()
+        .key("source")
+        .gap(22.0)
+        .items_center()
+        .child(heading(
+            p,
+            s,
+            "source-head",
+            tr("Setting up Hex"),
+            lead(
+                p,
+                en_zh(
+                    "Where should your speech become text?",
+                    "用哪种模型把语音转成文字？",
+                ),
+            ),
+        ))
+        .child(
+            row()
+                .key("sources")
+                .gap(10.0)
+                .center_y()
+                .child(choice(
+                    "use-local",
+                    en_zh("Download a local model", "下载本地模型"),
+                    ButtonVariant::Neutral,
+                    live::use_local,
+                ))
+                .child(choice(
+                    "use-cloud",
+                    en_zh("Use a cloud model", "使用云端模型"),
+                    ButtonVariant::Contrast,
+                    super::super::remote_model::open,
+                )),
+        )
+}
+
 fn download_page(p: Paint, s: &Onboard, waiting: bool) -> El {
+    if !waiting && s.live.as_ref().is_some_and(|live| live.asks_source) {
+        return source_page(p, s);
+    }
     if let Some(live) = s
         .live
         .as_ref()

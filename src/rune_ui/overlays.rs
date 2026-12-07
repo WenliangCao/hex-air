@@ -7,6 +7,8 @@ pub(crate) enum Modal {
     Explainer,
     SoundSets,
     Vocabulary,
+    /// Hex Air's Cloud transcription.
+    Remote,
     Calls,
     HistoryStats,
     #[cfg(hex_capture)]

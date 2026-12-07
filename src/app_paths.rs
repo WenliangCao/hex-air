@@ -18,10 +18,22 @@ pub fn is_macos_test_build() -> bool {
     cfg!(target_os = "macos") && option_env!("HEX_TEST_BUILD") == Some("1")
 }
 
+/// Whether this is the packaged Hex Air.app (`HEX_AIR=1`,
+/// `scripts/hex-air/build-app.sh`): its own name, bundle ID, data, and
+/// config, beside an installed Hex, and no updates from upstream.
+pub fn is_hex_air() -> bool {
+    cfg!(target_os = "macos") && option_env!("HEX_AIR") == Some("1")
+}
+
+/// Hex Air's bundle ID (`scripts/hex-air/build-app.sh`).
+pub const HEX_AIR_BUNDLE_ID: &str = "io.github.wenliangcao.hex-air";
+
 /// The name menus show, so a test build running beside Hex reads as itself.
 #[cfg(target_os = "macos")]
 pub fn app_name() -> &'static str {
-    if is_macos_test_build() {
+    if is_hex_air() {
+        "Hex Air"
+    } else if is_macos_test_build() {
         "Hex Test"
     } else {
         "Hex"
@@ -34,7 +46,9 @@ pub fn support_dir() -> Result<PathBuf> {
     }
     let data =
         dirs::data_dir().ok_or_else(|| eyre!("application data directory is unavailable"))?;
-    let folder = if is_macos_test_build() {
+    let folder = if is_hex_air() {
+        "hex-air"
+    } else if is_macos_test_build() {
         "hex-test"
     } else {
         "hex"
@@ -209,6 +223,9 @@ pub fn personal_commands_workspace() -> Result<PathBuf> {
 /// The per-user config folder holding `hex.config.ts` on every OS: `~/.config/hex`, or `~/.config/hex-test` for `Hex Test.app`.
 fn user_config_dir() -> Result<PathBuf> {
     let home = home_dir().ok_or_else(|| eyre!("home directory is unavailable"))?;
+    if is_hex_air() {
+        return Ok(home.join(".config").join("hex-air"));
+    }
     Ok(user_config_dir_in(&home, is_macos_test_build()))
 }
 

@@ -39,6 +39,11 @@ pub(super) fn note(p: Paint, s: &Onboard) -> Option<El> {
         return None;
     }
     match s.step() {
+        Step::Pick | Step::Started | Step::Microphone
+            if s.live.as_ref().is_some_and(|live| !live.is_local()) =>
+        {
+            None
+        }
         Step::Pick | Step::Started | Step::Microphone => Some(foot(
             "first-note",
             marked(

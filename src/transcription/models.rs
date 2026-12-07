@@ -51,6 +51,8 @@ pub enum TranscriptionModelId {
     KbWhisperMedium,
     GraniteSpeech5,
     AppleSpeech,
+    /// Hex Air's configured server (`transcription::remote`).
+    Remote,
     Custom(CustomModelId),
 }
 
@@ -92,6 +94,7 @@ impl TranscriptionModelId {
             Self::KbWhisperMedium => "kb_whisper_medium",
             Self::GraniteSpeech5 => "granite_speech_5",
             Self::AppleSpeech => "apple_speech",
+            Self::Remote => "remote",
             Self::Custom(id) => id.as_str(),
         }
     }
@@ -135,6 +138,7 @@ impl FromStr for TranscriptionModelId {
             "kb_whisper_medium" => Ok(Self::KbWhisperMedium),
             "granite_speech_5" => Ok(Self::GraniteSpeech5),
             "apple_speech" => Ok(Self::AppleSpeech),
+            "remote" => Ok(Self::Remote),
             _ => CustomModelId::parse(value)
                 .map(Self::Custom)
                 .ok_or_else(|| eyre!("unknown transcription model: {value}")),
@@ -222,6 +226,9 @@ pub fn definition(id: TranscriptionModelId) -> ModelRef {
     if let TranscriptionModelId::Custom(id) = id {
         return super::custom_models::definition(id);
     }
+    if id == TranscriptionModelId::Remote {
+        return super::remote::definition();
+    }
     ModelRef::Static(
         MODELS
             .iter()
@@ -230,7 +237,8 @@ pub fn definition(id: TranscriptionModelId) -> ModelRef {
     )
 }
 
-/// Every catalog model, then the imports while their Labs toggle is on.
+/// Every catalog model, then the imports while their Labs toggle is on, then
+/// Hex Air's remote model once it is configured.
 pub fn all_models() -> Vec<ModelRef> {
     MODELS
         .iter()
@@ -239,6 +247,10 @@ pub fn all_models() -> Vec<ModelRef> {
             super::custom_models::imported()
                 .into_iter()
                 .map(|import| import.definition),
+        )
+        .chain(
+            (super::remote::AVAILABLE && super::remote::is_configured())
+                .then(super::remote::definition),
         )
         .collect()
 }
@@ -463,7 +475,7 @@ pub fn max_audio_chunk_samples(architecture: &str, max_audio_ms: i64) -> Option<
 
 pub fn model_path(model: &ModelDefinition) -> Result<PathBuf> {
     let ModelRuntime::Gguf(artifact) = &model.runtime else {
-        bail!("{} is managed by macOS and has no model path", model.name);
+        bail!("{} has no model file", model.name);
     };
     let managed = models_dir()?.join(artifact.local_name());
     // A catalog model another app downloaded (one already in use, or an
@@ -499,6 +511,7 @@ pub fn is_installed(model: &ModelDefinition, language: &str) -> bool {
         ModelRuntime::AppleSpeech => crate::apple_speech::AppleSpeech::is_ready(language),
         #[cfg(not(target_os = "macos"))]
         ModelRuntime::AppleSpeech => false,
+        ModelRuntime::Remote => super::remote::is_configured(),
     }
 }
 
@@ -1378,7 +1391,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech => None,
+                ModelRuntime::AppleSpeech | ModelRuntime::Remote => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {
@@ -1417,7 +1430,7 @@ mod tests {
             .iter()
             .filter_map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => Some(artifact.as_ref()),
-                ModelRuntime::AppleSpeech => None,
+                ModelRuntime::AppleSpeech | ModelRuntime::Remote => None,
             })
             .chain([&SPEECH_DETECTOR_ARTIFACT]);
         for artifact in artifacts {
@@ -1445,7 +1458,9 @@ mod tests {
             .filter(|model| model.streams)
             .map(|model| match &model.runtime {
                 ModelRuntime::Gguf(artifact) => artifact.variant.to_string(),
-                ModelRuntime::AppleSpeech => panic!("a streaming model has a GGUF artifact"),
+                ModelRuntime::AppleSpeech | ModelRuntime::Remote => {
+                    panic!("a streaming model has a GGUF artifact")
+                }
             })
             .collect::<Vec<_>>();
         assert_eq!(

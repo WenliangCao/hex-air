@@ -136,6 +136,9 @@ objc2-core-foundation = "0.3.2"
 objc2-foundation = "0.3.2"
 objc2-service-management = { version = "0.3.2", features = ["SMAppService"] }
 ratatui = "0.30.2"
+# Hex Air: the remote speech model's API key in the Keychain. Already in
+# Cargo.lock through `native-tls`, so it adds no crate.
+security-framework = "3.7.0"
 screencapturekit = { version = "=11.0.0", features = ["macos_15_0"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -67,8 +67,7 @@ pub(super) fn setting(
     }];
     for model in transcription_models::all_models() {
         let fallback = ui.settings.transcription_for_model(model.id).language;
-        if !model.available() || !model.runtime.is_gguf() || !ui.picker.installed(&model, &fallback)
-        {
+        if !model.available() || !ui.picker.installed(&model, &fallback) {
             continue;
         }
         let language = match &choice {
