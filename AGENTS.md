@@ -16,9 +16,10 @@ the code; where the two differ, this section wins.
   `--target-dir`, `CARGO_TARGET_DIR` or `build.target-dir` (they are ignored); never delete
   `target` or run `cargo clean` to save space. If `cargo -V` does not mention
   `huacnlee/cargo`, stop and report it instead of working around it.
-- **Build in the cloud, not on the Mac.** Check and test on a Linux server; build the app
-  with the `Hex Air` workflow (`gh workflow run hex-air.yml`, started by hand: macOS
-  minutes are costly). Then `scripts/hex-air/install.sh` downloads, signs, and installs it.
+- **Linux for checks, the Mac only for the app.** Run clippy and tests on a Linux server.
+  Build the app on the Mac (needs Xcode and `cmake`): `scripts/hex-air/build-app.sh`, then
+  `scripts/hex-air/install.sh`, which signs and installs it. The `Hex Air` workflow is a
+  fallback, started by hand: macOS runners are slow to get and costly.
 - **`gh` picks upstream by default** because of the `upstream` remote. In a new clone, first run
   `gh repo set-default WenliangCao/hex-air`, or `gh workflow` and `gh run` act on Hex itself.
 - **Branches.** Work on `main`; upstream's `dev`/`production`, PR, and release rules don't

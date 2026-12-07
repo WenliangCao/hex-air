@@ -156,9 +156,32 @@ pub(crate) fn apply(settings: &RemoteSettings) {
         .unwrap_or_else(|error| error.into_inner()) = settings.clone();
 }
 
+/// `remote_transcription` in `settings.json`, read without loading the rest.
+fn saved() -> RemoteSettings {
+    #[derive(Deserialize)]
+    struct File {
+        #[serde(default)]
+        remote_transcription: RemoteSettings,
+    }
+    crate::app_settings::path()
+        .ok()
+        .and_then(|path| std::fs::read(path).ok())
+        .and_then(|data| serde_json::from_slice::<File>(&data).ok())
+        .map(|file| file.remote_transcription)
+        .unwrap_or_default()
+}
+
+/// What the app published. `hex transcribe` and its embedded service publish
+/// nothing, so they read the saved settings on first use.
 fn current() -> RemoteSettings {
     CURRENT
-        .get_or_init(Default::default)
+        .get_or_init(|| {
+            RwLock::new(if cfg!(test) {
+                RemoteSettings::default()
+            } else {
+                saved()
+            })
+        })
         .read()
         .unwrap_or_else(|error| error.into_inner())
         .clone()

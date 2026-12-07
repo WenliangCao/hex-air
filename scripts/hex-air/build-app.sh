@@ -1,8 +1,7 @@
 #!/bin/sh
 # Builds Hex Air.app, ad-hoc signed, and prints its path. It wraps upstream's
 # scripts/build-app.sh, so packaging changes there arrive with every merge,
-# then gives the bundle Hex Air's identity. Runs in CI
-# (.github/workflows/hex-air.yml); install.sh signs the result.
+# then gives the bundle Hex Air's identity. install.sh signs and installs it.
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
