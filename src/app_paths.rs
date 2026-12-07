@@ -28,6 +28,9 @@ pub fn is_hex_air() -> bool {
 /// Hex Air's bundle ID (`scripts/hex-air/build-app.sh`).
 pub const HEX_AIR_BUNDLE_ID: &str = "io.github.wenliangcao.hex-air";
 
+/// Where each Hex Air release's notes are (`scripts/hex-air/release.sh`).
+pub const HEX_AIR_RELEASES: &str = "https://github.com/WenliangCao/hex-air/releases/tag";
+
 /// The name menus show, so a test build running beside Hex reads as itself.
 #[cfg(target_os = "macos")]
 pub fn app_name() -> &'static str {

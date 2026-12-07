@@ -60,6 +60,9 @@ fn is_stable_version(version: &str) -> bool {
 /// nothing for an odd one. The sidebar asks only on a release build, so a
 /// local or test build with a plain version still shows no link.
 pub fn release_notes_url(running: &str) -> Option<String> {
+    if crate::app_paths::is_hex_air() {
+        return Some(format!("{}/v{running}", crate::app_paths::HEX_AIR_RELEASES));
+    }
     if is_dev_version(running) {
         Some(format!("{PAGE}?since={running}"))
     } else if is_stable_version(running) {

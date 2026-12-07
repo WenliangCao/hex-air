@@ -18,9 +18,16 @@ helper_dir=$(MACOSX_DEPLOYMENT_TARGET=15.0 SCRAWL_HELPER_PLIST="$root/packaging/
 mkdir -p "$root/target/release"
 cp "$helper_dir/scrawl-helper" "$root/target/release/scrawl-helper"
 
+# The version is Hex Air's own, from its newest notes; Cargo.toml keeps Hex's.
+version=$(sed -n 's/^## \([0-9][0-9.]*\) .*/\1/p' "$root/CHANGELOG.md" | head -n 1)
+[ -n "$version" ] || { echo "no version in CHANGELOG.md" >&2; exit 1; }
+# release.sh publishes only a build of the commit it tags.
+commit=$(git -C "$root" rev-parse HEAD)
+[ -z "$(git -C "$root" status --porcelain)" ] || commit="$commit-dirty"
+
 # HEX_AIR marks the binary (src/app_paths.rs). The stable channel keeps
 # developer tools hidden, as in a released Hex.
-output=$(HEX_AIR=1 HEX_BUILD_CHANNEL=stable HEX_RELEASE_UNSIGNED=1 "$root/scripts/build-app.sh")
+output=$(HEX_AIR=1 HEX_VERSION="$version" HEX_BUILD_CHANNEL=stable HEX_RELEASE_UNSIGNED=1 "$root/scripts/build-app.sh")
 built=$(printf '%s\n' "$output" | tail -n 1)
 bundle="$root/target/app/$name.app"
 rm -rf "$bundle"
@@ -34,6 +41,7 @@ perl -pi -e 's/\bHex\b(?! Air)/Hex Air/g if /<string>/' "$plist"
 set_text CFBundleIdentifier "$bundle_id"
 set_text CFBundleName "$name"
 set_text CFBundleDisplayName "$name"
+set_text HexAirCommit "$commit"
 set_text NSMicrophoneUsageDescription "Hex Air uses your microphone for dictation. With a cloud model, the audio goes to the server you set up."
 set_text NSAudioCaptureUsageDescription "Hex Air records the other participants' audio only while you record a meeting. With a cloud model, it goes to the server you set up."
 /usr/libexec/PlistBuddy -c "Set :CFBundleURLTypes:0:CFBundleURLName $bundle_id" "$plist"

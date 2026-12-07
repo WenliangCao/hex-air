@@ -46,6 +46,28 @@ Rules: no code per model (a provider's language field in `gateway_language` is t
 exception); the API key never goes in `settings.json`, logs, or errors, and belongs to one
 server; Hex Air's strings use `i18n::en_zh`, not upstream's tables.
 
+## Releasing
+
+Hex Air has its own version, the newest heading in `CHANGELOG.md`; `Cargo.toml` keeps Hex's.
+A release is always built on an official Hex release: merge its tag
+(`git merge vX.Y.Z`), not `upstream/dev`, and name it in the notes' first line,
+`**Based on [Hex X.Y.Z](…).**`. `release.sh` refuses anything else.
+
+Write the notes like [Delta's](https://delta.dev/docs/whats-in-the-latest): a flat list under
+`✨ New this release`, `⚡ Better than before`, `🔧 Fixes and reliability`, and `🗑️ Removed`,
+leaving out empty ones. One change per bullet, one or two sentences, about what the person can
+now do ("Choose…", "X no longer…"), with exact menu names and no commit or code talk. List only
+what Hex Air changed, not what Hex did.
+
+Add the section, commit, check on Linux, then:
+
+```sh
+scripts/hex-air/build-app.sh && scripts/hex-air/release.sh --check
+git push origin main && scripts/hex-air/release.sh
+```
+
+Push only `main`, never `--tags`: the clone holds Hex's tags too.
+
 ## Following upstream
 
 ```sh
