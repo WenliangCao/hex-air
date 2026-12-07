@@ -441,4 +441,20 @@ mod tests {
             "https://asr.example.com/v1".to_owned()
         );
     }
+
+    #[test]
+    fn coming_back_to_the_window_keeps_what_the_sheet_holds() {
+        let mut ui = Ui::fixture_base();
+        open(&mut ui);
+        ui.remote.key = TextEdit::new("typed".to_owned());
+        let tx = &mut rune::Tx::default();
+        super::super::show(&mut ui, super::super::Destination::Settings, tx);
+        assert!(ui.is_modal(Modal::Remote));
+        assert_eq!(
+            ui.remote.typed_key().as_deref().map(String::as_str),
+            Some("typed")
+        );
+        super::super::show(&mut ui, super::super::Destination::History, tx);
+        assert!(ui.remote.typed_key().is_none());
+    }
 }

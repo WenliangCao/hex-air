@@ -404,8 +404,9 @@ pub(in crate::rune_ui) fn open(ui: &mut Ui) {
         models: Vec::new(),
         model_step: ModelStep::None,
         scanning: false,
+        // Not `ui.live()`: the window opens this before it connects.
         asks_source: crate::transcription::remote::AVAILABLE
-            && ui.live()
+            && !ui.is_fixture()
             && !had_model
             && tour_step == TourStep::Welcome,
         practice: Practice::Waiting,

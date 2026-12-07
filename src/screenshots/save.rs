@@ -61,13 +61,23 @@ fn name_as(stem: &str, extension: &str, at: Stamp, copy: u32) -> String {
 
 /// A path in `folder` no file holds yet.
 pub(crate) fn free_path(folder: &Path, at: Stamp) -> PathBuf {
-    free_path_as(folder, at, "Hex Screenshot", "png")
+    free_path_as(
+        folder,
+        at,
+        crate::desktop::i18n::brand("Hex Screenshot"),
+        "png",
+    )
 }
 
 /// A path in `folder` no file holds yet for a recording:
 /// `Hex Recording 2026-11-04 at 14.03.22.mp4`.
 pub(crate) fn recording_path(folder: &Path) -> PathBuf {
-    free_path_as(folder, Stamp::now(), "Hex Recording", "mp4")
+    free_path_as(
+        folder,
+        Stamp::now(),
+        crate::desktop::i18n::brand("Hex Recording"),
+        "mp4",
+    )
 }
 
 fn free_path_as(folder: &Path, at: Stamp, stem: &str, extension: &str) -> PathBuf {

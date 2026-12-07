@@ -267,7 +267,7 @@ pub fn pictures_dir() -> PathBuf {
 /// Where Labs › Screenshots saves by default: `<Pictures>/Hex`
 /// (`~/Pictures/Hex` on macOS).
 pub fn screenshots_dir() -> PathBuf {
-    pictures_dir().join("Hex")
+    pictures_dir().join(crate::desktop::i18n::brand("Hex"))
 }
 
 /// The Windows profile `USERPROFILE` names, when it is not the signed-in

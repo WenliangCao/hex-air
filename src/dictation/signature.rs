@@ -6,7 +6,10 @@
 //! unchanged. Raw, printed, and API output are not signed.
 
 /// The signature a new install starts with.
-pub const DEFAULT_TEXT: &str = "Sent from Hex";
+pub const DEFAULT_TEXT: &str = match option_env!("HEX_AIR") {
+    Some(_) => "Sent from Hex Air",
+    None => "Sent from Hex",
+};
 
 /// The longest signature a person may save, in characters.
 pub const MAX_CHARS: usize = 200;

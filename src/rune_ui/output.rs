@@ -843,7 +843,10 @@ fn fix_this(ui: &mut Ui, tx: &mut Tx) {
 fn agent_prompt(fix: Option<(&str, &str)>) -> String {
     let want = match fix {
         Some((said, pasted)) => {
-            format!("When I say \"{said}\", Hex pastes \"{pasted}\". It should paste: ")
+            format!(
+                "When I say \"{said}\", {} pastes \"{pasted}\". It should paste: ",
+                crate::desktop::i18n::brand("Hex")
+            )
         }
         None => String::new(),
     };
@@ -855,7 +858,7 @@ fn agent_prompt(fix: Option<(&str, &str)>) -> String {
         .map(|id| format!("\"{id}\""))
         .collect::<Vec<_>>()
         .join(", ");
-    format!(
+    let prompt = format!(
         "I use Hex for dictation. Change what it does to my words before it pastes them.\n\
          \n\
          The steps live in {path} under `dictation_processing`:\n\
@@ -891,8 +894,9 @@ fn agent_prompt(fix: Option<(&str, &str)>) -> String {
          (or `dictation_processing.modes`), which Hex applies at once. Don't edit the \
          file while Hex runs.\n\
          \n\
-         What I want: {want}"
-    )
+         What I want: "
+    );
+    format!("{}{want}", crate::desktop::i18n::brand(&prompt))
 }
 
 // ---------------------------------------------------------------------------

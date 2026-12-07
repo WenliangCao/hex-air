@@ -28,6 +28,9 @@ mv "$built" "$bundle"
 
 plist="$bundle/Contents/Info.plist"
 set_text() { plutil -replace "$1" -string "$2" "$plist"; }
+# The permission prompts and the document type name the app too.
+plutil -convert xml1 "$plist"
+perl -pi -e 's/\bHex\b(?! Air)/Hex Air/g if /<string>/' "$plist"
 set_text CFBundleIdentifier "$bundle_id"
 set_text CFBundleName "$name"
 set_text CFBundleDisplayName "$name"

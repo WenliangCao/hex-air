@@ -15,6 +15,7 @@ mod agents;
 mod airpods_direct;
 mod airpods_stereo;
 mod bluetooth_warm;
+mod brand;
 mod calls;
 mod chinese_output;
 mod classic_indicator;
@@ -63,6 +64,7 @@ mod voice_isolation;
 mod voice_remote;
 mod window_refresh;
 
+pub(crate) use brand::brand;
 pub(crate) use clock::{clock_time, twelve_hour_clock};
 
 /// A persisted interface-language code (`None` follows the system) and its
@@ -345,6 +347,10 @@ fn locale_from_env(lc_all: Option<&str>, lc_messages: Option<&str>, lang: Option
 /// Translate one UI string. Returns the input unchanged for English or for
 /// strings missing from the table, so dynamic values pass through safely.
 pub(crate) fn tr(english: &str) -> &str {
+    brand(translate(english))
+}
+
+fn translate(english: &str) -> &str {
     let column = current();
     if column == ENGLISH {
         return english;

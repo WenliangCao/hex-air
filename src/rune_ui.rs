@@ -356,6 +356,11 @@ pub(crate) fn destination(pane: Option<crate::control::Pane>) -> Destination {
 
 /// Shows `destination` in the window (the caller opens it).
 pub(crate) fn show(ui: &mut Ui, destination: Destination, tx: &mut Tx) {
+    // Hex Air: a Dock click brings the person back from copying their API
+    // key, so it keeps the half-filled sheet.
+    if destination == Destination::Settings && ui.is_modal(Modal::Remote) {
+        return;
+    }
     let pane = match &destination {
         Destination::Settings | Destination::Models => Pane::General,
         Destination::Meetings(_) => Pane::Meetings,
@@ -449,7 +454,7 @@ pub(crate) fn fixed_window() -> rune::WindowOptions {
 
 fn spec() -> AppSpec<Ui> {
     AppSpec {
-        title: "Hex",
+        title: crate::desktop::i18n::brand("Hex"),
         size: WINDOW_SIZE,
         min_size: Some(MIN_WINDOW_SIZE),
         init: Ui::fixture_base,
