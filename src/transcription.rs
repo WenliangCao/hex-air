@@ -22,6 +22,8 @@ pub(crate) mod gpu_health;
 pub(crate) mod hf_endpoint;
 pub(crate) mod keyboard_model_switching;
 pub(crate) mod languages;
+#[cfg(target_os = "macos")]
+pub(crate) mod lazy_metal;
 #[cfg(any(target_os = "linux", target_os = "windows"))]
 pub(crate) mod local_transcriber;
 pub(crate) mod model_benchmarks;

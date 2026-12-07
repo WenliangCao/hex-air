@@ -1183,6 +1183,7 @@ impl Parakeet {
         } else {
             transcribe_cpp::disable_logging();
         }
+        crate::transcription::lazy_metal::start();
         let model = Model::load_with(
             model_path,
             &ModelOptions {

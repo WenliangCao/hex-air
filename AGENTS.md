@@ -35,6 +35,9 @@ the code; where the two differ, this section wins.
 - `src/desktop/i18n/brand.rs`: the app's name. Upstream's copy keeps saying Hex; `tr` renames it
   to Hex Air at run time. Wrap visible text that skips `tr` in `brand(…)`; never edit the tables.
   The `hex` command, its output, and the Hex Microphone device keep their names.
+- `src/transcription/lazy_metal.rs`: macOS starts ggml's Metal only for a local model, which saves
+  cloud transcription about 40 MB. Call `start()` before any new code that loads a model on the GPU
+  or lists GPUs, and hold `cpu_only()` while loading one on the CPU.
 - `src/app_paths.rs` `is_hex_air()`: the name, bundle ID, and data folder (`hex-air`), and
   no updates from upstream.
 - `scripts/hex-air/` and `.github/workflows/hex-air.yml`: the app and its installer.

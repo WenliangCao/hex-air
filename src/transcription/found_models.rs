@@ -536,6 +536,8 @@ pub fn forget_catalog(model: &ModelDefinition) -> Result<()> {
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
 pub fn gpu_memory() -> Option<u64> {
     static MEMORY: LazyLock<Option<u64>> = LazyLock::new(|| {
+        #[cfg(target_os = "macos")]
+        crate::transcription::lazy_metal::start();
         transcribe_cpp::devices()
             .into_iter()
             .filter(|device| {
