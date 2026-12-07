@@ -37,7 +37,8 @@ jobs:
         run: |
           cargo -V | grep huacnlee/cargo
           echo "rustc=$(rustc -vV | shasum -a 256 | cut -c1-12)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: cache
         with:
           path: |
             ~/.cargo/registry/index/
@@ -54,6 +55,16 @@ jobs:
           "$bundle/Contents/MacOS/hex" --version
           mkdir -p dist
           ditto -c -k --keepParent "$bundle" dist/Hex-Air.zip
+      # Dependencies take most of the build, so keep them when it fails too.
+      - uses: actions/cache/save@v4
+        if: always() && steps.cargo.outcome == 'success' && steps.cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            ~/.cargo/targets/shared-deps/
+          key: ${{ steps.cache.outputs.cache-primary-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: hex-air-macos-arm64

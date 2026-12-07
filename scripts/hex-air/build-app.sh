@@ -10,14 +10,14 @@ name="Hex Air"
 bundle_id=$(sed -n 's/^pub const HEX_AIR_BUNDLE_ID: &str = "\(.*\)";$/\1/p' "$root/src/app_paths.rs")
 [ -n "$bundle_id" ] || { echo "no HEX_AIR_BUNDLE_ID in src/app_paths.rs" >&2; exit 1; }
 
-# huacnlee/cargo builds outside target/, so crates/capture/build.rs leaves
-# scrawl-helper in that directory, not in target/release where upstream's script
-# copies it from. Link the two.
-build_dir=$(cargo metadata --no-deps --locked --format-version 1 --manifest-path "$root/Cargo.toml" | plutil -extract build_directory raw -)
-if [ "$build_dir" != "$root/target" ]; then
-  mkdir -p "$root/target/release"
-  ln -sfn "$build_dir/release/scrawl-helper" "$root/target/release/scrawl-helper"
-fi
+# Upstream's script copies scrawl-helper from target/release, but under
+# huacnlee/cargo's directory layout crates/capture/build.rs leaves it elsewhere.
+# Build that crate first, with upstream's settings, and put the helper there.
+helper_dir=$(MACOSX_DEPLOYMENT_TARGET=15.0 SCRAWL_HELPER_PLIST="$root/packaging/macos/scrawl-helper-Info.plist" \
+  cargo build --locked --release -p scrawl-capture --message-format=json-render-diagnostics --manifest-path "$root/Cargo.toml" |
+  sed -n '/"reason":"build-script-executed"/s/.*#scrawl-capture@.*"out_dir":"\([^"]*\)".*/\1/p')
+mkdir -p "$root/target/release"
+cp "$helper_dir/scrawl-helper" "$root/target/release/scrawl-helper"
 
 # HEX_AIR marks the binary (src/app_paths.rs). The stable channel keeps
 # developer tools hidden, as in a released Hex.
