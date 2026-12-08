@@ -2966,6 +2966,16 @@ mod tests {
         let on_disk: AppSettings = serde_json::from_slice(&fs::read(&dir.path).unwrap()).unwrap();
         assert_eq!(on_disk.active_cloud_profile(), id);
         assert_eq!(on_disk.remote_transcription, selected);
+
+        // A deleted profile leaves the file too, rather than merging back in.
+        let base = AppSettings::load_from(&dir.path).unwrap();
+        let mut edited = base.clone();
+        edited.delete_cloud_profile(Default::default());
+        base.update_at(&edited, &dir.path, crate::policy::Policy::default())
+            .unwrap();
+        let on_disk: AppSettings = serde_json::from_slice(&fs::read(&dir.path).unwrap()).unwrap();
+        let left: Vec<_> = on_disk.cloud_profiles().map(|(id, _)| id).collect();
+        assert_eq!(left, [id]);
     }
 
     #[test]

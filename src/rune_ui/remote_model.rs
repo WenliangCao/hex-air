@@ -10,11 +10,12 @@ use rune_kit::{RadioGroup, RadioItem, TextInput};
 use zeroize::Zeroizing;
 
 use super::controls::{
-    ButtonKind, CardRow, METRICS, ModalWidth, Paint, button, button_enabled, icon_row, modal_panel,
-    modal_scroll_body, modal_sheet, note, setting_row, value_button,
+    ButtonKind, CardRow, Choice, DEVICE_SELECT_WIDTH, METRICS, ModalWidth, Paint, button,
+    button_enabled, icon_row, modal_panel, modal_scroll_body, modal_sheet, note, select_sized,
+    setting_row, value_button,
 };
 use super::{Menu, Modal, Request, Ui};
-use crate::app_settings::{AppSettings, CloudProfileId};
+use crate::app_settings::CloudProfileId;
 use crate::desktop::i18n::en_zh;
 use crate::transcription::models::{
     self as transcription_models, LANGUAGES, TranscriptionModelId, TranscriptionSelection,
@@ -297,50 +298,69 @@ fn protocols(ui: &Ui, p: Paint) -> El {
     )
 }
 
-/// Two profiles can even have the same model and host. Dispatch the ID
-/// captured for the row, not the label or its position after a refresh.
+/// Each choice carries its profile's ID: two profiles can even have the same
+/// model and host.
 fn profile_picker(ui: &Ui, p: Paint, menus: &mut Vec<El>) -> El {
     let mut profiles: Vec<_> = ui.settings.cloud_profiles().collect();
     profiles.sort_by_key(|(id, _)| *id);
-    let mut labels: Vec<_> = profiles
-        .iter()
-        .enumerate()
-        .map(|(index, (_, settings))| {
-            format!(
-                "{}. {}",
-                index + 1,
-                AppSettings::cloud_profile_title(settings)
-            )
-        })
-        .collect();
-    labels.push(en_zh("Add profile…", "添加配置…").to_owned());
-    let ids: Vec<_> = profiles.into_iter().map(|(id, _)| id).collect();
-    let selected = ids
-        .iter()
-        .position(|id| *id == ui.remote.profile)
-        .unwrap_or(ids.len());
-    let name = en_zh("Cloud profile", "云端配置");
-    let picker = super::general::quiet_select(
-        ui,
-        p,
-        Menu::Pick(PROFILE_MENU),
-        PROFILE_MENU.into(),
-        name,
-        labels,
-        selected,
-        move |ui, index| {
-            if let Some(id) = ids.get(index) {
-                edit_profile(ui, *id);
-            } else {
-                match ui.settings.new_cloud_profile_id() {
-                    Ok(id) => edit_profile(ui, id),
-                    Err(error) => fail(ui, &error.to_string()),
-                }
+    let add = en_zh("Add profile…", "添加配置…");
+    let mut current = add.to_owned();
+    let mut choices = Vec::new();
+    for (id, settings) in profiles {
+        let selected = id == ui.remote.profile;
+        let model = settings.model.trim().to_owned();
+        if selected {
+            current.clone_from(&model);
+        }
+        choices.push(Choice {
+            label: model,
+            detail: settings.key_account(),
+            selected,
+            choose: Box::new(move |ui| {
+                ui.open = None;
+                edit_profile(ui, id);
+            }),
+        });
+    }
+    choices.push(Choice {
+        label: add.to_owned(),
+        detail: None,
+        selected: false,
+        choose: Box::new(|ui| {
+            ui.open = None;
+            match ui.settings.new_cloud_profile_id() {
+                Ok(id) => edit_profile(ui, id),
+                Err(error) => fail(ui, &error.to_string()),
             }
-        },
+        }),
+    });
+    let name = en_zh("Cloud profile", "云端配置");
+    let menu = Menu::Pick(PROFILE_MENU);
+    let picker = select_sized(
+        p,
+        PROFILE_MENU,
+        name,
+        &current,
+        None,
+        ui.open == Some(menu),
+        choices,
+        move |ui| super::settings::toggle_menu(ui, menu),
         menus,
+        DEVICE_SELECT_WIDTH,
     );
     setting_row(p, "cloud-profile-row", name, None, picker)
+}
+
+/// Deletes the profile the sheet shows and goes back to the one in use. Its
+/// server's key stays in the Keychain, so adding it again needs no new key.
+fn delete(ui: &mut Ui) {
+    let id = ui.remote.profile;
+    if !ui.update(|saved| saved.delete_cloud_profile(id)) {
+        let error = ui.error.clone().unwrap_or_default();
+        return fail(ui, &error);
+    }
+    let active = ui.settings.active_cloud_profile();
+    edit_profile(ui, active);
 }
 
 /// The sheet, then its open pickers above it.
@@ -443,15 +463,24 @@ pub(super) fn modal(ui: &Ui, p: Paint) -> Vec<El> {
     };
     body.push(note("remote-status", status, color));
 
-    let footer = vec![
-        button_enabled(
+    let mut footer = vec![button_enabled(
+        p,
+        "remote-test",
+        en_zh("Test", "测试连接"),
+        ButtonKind::Secondary,
+        !matches!(editor.status, Some(Status::Testing(_))),
+        |ui: &mut Ui, _| test(ui),
+    )];
+    if ui.settings.can_delete_cloud_profile(editor.profile) {
+        footer.push(button(
             p,
-            "remote-test",
-            en_zh("Test", "测试连接"),
+            "remote-delete",
+            en_zh("Delete", "删除"),
             ButtonKind::Secondary,
-            !matches!(editor.status, Some(Status::Testing(_))),
-            |ui: &mut Ui, _| test(ui),
-        ),
+            |ui: &mut Ui, _| delete(ui),
+        ));
+    }
+    footer.extend([
         el().key("spacer").grow(1.0),
         button(
             p,
@@ -468,7 +497,7 @@ pub(super) fn modal(ui: &Ui, p: Paint) -> Vec<El> {
             |ui: &mut Ui, _| save(ui),
         )
         .default_button(),
-    ];
+    ]);
     let panel = modal_panel(
         p,
         "remote-transcription-sheet",
@@ -526,6 +555,31 @@ mod tests {
                 .cloud_profiles()
                 .any(|(id, model)| id == CloudProfileId::Legacy && model.model == "first")
         );
+    }
+
+    #[test]
+    fn deleting_a_profile_leaves_the_one_in_use_alone() {
+        let mut ui = Ui::fixture_base();
+        open(&mut ui);
+        let first = ui.remote.profile;
+        let second = ui.settings.new_cloud_profile_id().unwrap();
+        edit_profile(&mut ui, second);
+        assert!(!ui.settings.can_delete_cloud_profile(second), "not saved");
+        ui.remote.choose_protocol(Protocol::OpenAi);
+        ui.remote.model = TextEdit::new("second".to_owned());
+        save(&mut ui);
+        assert!(!ui.settings.can_delete_cloud_profile(second), "in use");
+        open(&mut ui);
+        delete(&mut ui);
+        assert_eq!(ui.settings.cloud_profiles().count(), 2);
+
+        edit_profile(&mut ui, first);
+        assert!(ui.settings.can_delete_cloud_profile(first));
+        delete(&mut ui);
+        let left: Vec<_> = ui.settings.cloud_profiles().map(|(id, _)| id).collect();
+        assert_eq!(left, [second]);
+        assert_eq!(ui.remote.profile, second);
+        assert_eq!(ui.settings.remote_transcription.model, "second");
     }
 
     #[test]

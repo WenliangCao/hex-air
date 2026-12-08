@@ -30,6 +30,9 @@ the code; where the two differ, this section wins.
 - `src/transcription/remote.rs`, `remote/key.rs`, `remote/tests.rs`: both protocols, the
   Keychain, and tests against a local server. It plugs in as `ModelRuntime::Remote` and
   `TranscriptionModelId::Remote` (saved as `remote`).
+- `src/app_settings/model_profiles.rs`: the saved cloud profiles. The one in use is always
+  `remote_transcription`, so the engine and the CLI know only one server; the rest wait in
+  `cloud_profile_catalog`. `src/macos_rune/status_item/model_menu.rs` lists them in the menu bar.
 - `src/rune_ui/remote_model.rs`: General's Cloud transcription row and its sheet. The first
   run asks cloud or local before it downloads anything (`Live::asks_source`).
 - `src/desktop/i18n/brand.rs`: the app's name. Upstream's copy keeps saying Hex; `tr` renames it

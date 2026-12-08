@@ -4361,7 +4361,7 @@ fn cloud_profile_editor_keeps_save_reachable_at_minimum_window_size() {
         .expect("cloud sheet");
     let save = element(&rt, "remote-save").rect;
     assert!(save[1] >= dialog[1] && save[1] + save[3] <= dialog[1] + dialog[3]);
-    tap(&mut rt, "cloud-profile-trigger");
+    tap(&mut rt, "cloud-profile-field-trigger");
     assert!(texts(&rt).iter().any(|label| label == "Add profile…"));
 }
 

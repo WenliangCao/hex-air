@@ -231,6 +231,18 @@ impl AppSettings {
         });
     }
 
+    /// Whether `id` is saved and not in use. Dictation always needs the active
+    /// one, so it goes only after another takes its place.
+    pub(crate) fn can_delete_cloud_profile(&self, id: CloudProfileId) -> bool {
+        id != self.active_cloud_profile() && self.cloud_profile_catalog.parked.contains_key(&id)
+    }
+
+    pub(crate) fn delete_cloud_profile(&mut self, id: CloudProfileId) {
+        if self.can_delete_cloud_profile(id) {
+            self.cloud_profile_catalog.parked.remove(&id);
+        }
+    }
+
     /// A stale menu is not permission to fall back to another server.
     #[cfg(any(target_os = "macos", test))]
     pub(crate) fn select_cloud_profile(&mut self, id: CloudProfileId) -> Result<()> {
