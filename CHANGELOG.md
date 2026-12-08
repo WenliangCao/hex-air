@@ -3,6 +3,32 @@
 Notable changes in recent Hex Air releases, newest first. Each release names the official
 [Hex](https://github.com/anomalyco/hex) release it is built on.
 
+## 0.0.2 · Dec 8, 2026
+
+**Based on [Hex 3.7.0](https://github.com/anomalyco/hex/releases/tag/v3.7.0).** Everything in that release is included. The changes below are what Hex Air adds.
+
+### ✨ New this release
+
+- Switch between cloud speech models from the menu bar. Open **Speech Model** and choose one; the next dictation uses it.
+- Save several cloud models, even from different providers. Open **Settings → General → Cloud transcription**, then choose **Cloud profile → Add profile…**. The model you already set up stays as your first profile.
+- Keep a separate language for each cloud profile, such as auto-detect for one and English for another.
+- Delete a cloud profile you no longer need. Select it under **Cloud profile** and choose **Delete**. The profile in use can't be deleted until you switch to another, and the server's API key stays in your Keychain.
+
+### ⚡ Better than before
+
+- Switching cloud models while you dictate or record a meeting is refused with a reason, so a recording never goes to a server you didn't start it with.
+- **Save and use** stays in view when the window is small.
+
+### 🔧 Fixes and reliability
+
+- **Speech Model** in the menu bar now shows the cloud model you use, with a checkmark. Before, cloud models were missing from the list.
+
+### 📌 Good to know
+
+- To update, quit Hex Air and replace it in your Applications folder. Your settings, history, and permissions stay.
+- Profiles on the same server share one API key.
+- This build is signed but not notarized by Apple. If macOS blocks it the first time, choose **Open Anyway** in **System Settings → Privacy & Security**.
+
 ## 0.0.1 · Dec 7, 2026
 
 **Based on [Hex 3.7.0](https://github.com/anomalyco/hex/releases/tag/v3.7.0).** Everything in that release is included. The changes below are what Hex Air adds.
