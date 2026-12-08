@@ -157,6 +157,7 @@ impl RuntimeHandle {
             &request,
             Request::ChooseModel { .. }
                 | Request::SelectInstalledModel(_)
+                | Request::SelectCloudProfile(_)
                 | Request::UseInstalledSelection(_)
                 | Request::CancelModel
                 | Request::ReloadSettings
@@ -1043,6 +1044,10 @@ impl Pump {
             }
             StatusItemAction::SelectModel(model) => {
                 let _ = self.runtime.send(Request::SelectInstalledModel(model));
+                self.model_menu_at = Instant::now();
+            }
+            StatusItemAction::SelectCloudProfile(id) => {
+                let _ = self.runtime.send(Request::SelectCloudProfile(id));
                 self.model_menu_at = Instant::now();
             }
             StatusItemAction::CancelModelPreparation => {

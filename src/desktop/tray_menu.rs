@@ -1,24 +1,37 @@
-//! What the tray menu offers: the downloaded models the macOS menu bar and
+//! What the tray menu offers: the ready-to-use models the macOS menu bar and
 //! the Linux and Windows trays list, and the tray menu those two share
 //! (status, Show Hex, Paste last dictation, the meeting items, the model
 //! picker, the update, Enable / Disable Hex, Quit Hex). Each tray maps a picked [`TrayCommand`]
 //! onto its own runtime.
 
-use crate::app_settings::AppSettings;
+use std::borrow::Cow;
+
+use crate::app_settings::{AppSettings, CloudProfileId};
 use crate::transcription::models::{
     ModelDefinition, TranscriptionModelId, all_models, language_name,
 };
 
-/// One downloaded model in a menu's model picker.
+/// One ready-to-use local or cloud model in a menu's model picker.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) struct ModelMenuEntry {
     pub(crate) model: TranscriptionModelId,
+    pub(crate) profile: Option<CloudProfileId>,
     pub(crate) title: String,
     pub(crate) selected: bool,
     pub(crate) enabled: bool,
 }
 
-/// The available models `installed` reports downloaded, each with its
+impl ModelMenuEntry {
+    /// Native menu actions use this identity, not the label or the current row index.
+    pub(crate) fn wire_id(&self) -> Cow<'_, str> {
+        match self.profile {
+            Some(id) => Cow::Owned(id.to_string()),
+            None => Cow::Borrowed(self.model.as_str()),
+        }
+    }
+}
+
+/// The available models `installed` reports ready, each with its
 /// remembered language. None can be picked while one is `preparing`, and
 /// the selected one never can.
 pub(crate) fn model_menu_entries(
@@ -26,19 +39,50 @@ pub(crate) fn model_menu_entries(
     preparing: bool,
     installed: impl Fn(&ModelDefinition, &str) -> bool,
 ) -> Vec<ModelMenuEntry> {
-    all_models()
+    let mut entries: Vec<_> = all_models()
         .into_iter()
-        .filter(|model| model.available())
+        // All cloud profiles share the Remote engine. List their distinct settings below.
+        .filter(|model| model.id != TranscriptionModelId::Remote && model.available())
         .filter_map(|model| {
             let selection = settings.transcription_for_model(model.id);
             installed(&model, &selection.language).then(|| ModelMenuEntry {
                 model: model.id,
+                profile: None,
                 title: format!("{} · {}", model.name, language_name(&selection.language)),
                 selected: model.id == settings.transcription.model,
                 enabled: !preparing && model.id != settings.transcription.model,
             })
         })
-        .collect()
+        .collect();
+    if crate::transcription::remote::AVAILABLE {
+        add_cloud_entries(&mut entries, settings, preparing);
+    }
+    entries
+}
+
+fn add_cloud_entries(entries: &mut Vec<ModelMenuEntry>, settings: &AppSettings, preparing: bool) {
+    let first_cloud = entries.len();
+    for (profile, remote) in settings.cloud_profiles() {
+        if !AppSettings::cloud_profile_ready(remote) {
+            continue;
+        }
+        let selected = settings.transcription.model == TranscriptionModelId::Remote
+            && profile == settings.active_cloud_profile();
+        entries.push(ModelMenuEntry {
+            model: TranscriptionModelId::Remote,
+            profile: Some(profile),
+            title: format!(
+                "{} · {}",
+                AppSettings::cloud_profile_title(remote),
+                language_name(settings.cloud_profile_language(profile)),
+            ),
+            selected,
+            enabled: !preparing && !selected,
+        });
+    }
+    // The active configuration is stored separately from the others. Keep the
+    // menu order independent of which one is active so a click only moves the check.
+    entries[first_cloud..].sort_by_key(|row| row.profile);
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -209,7 +253,7 @@ mod tray {
                 menu.extend(self.models.iter().map(|entry| {
                     let mark = if entry.selected { "✓ " } else { "    " };
                     TrayItem::action(
-                        format!("model:{}", entry.model.as_str()),
+                        format!("model:{}", entry.wire_id()),
                         format!("{mark}{}", entry.title),
                     )
                     .enabled(entry.enabled)
@@ -280,6 +324,48 @@ mod tests {
             "preparing must not mark the candidate selected"
         );
         assert!(model_menu_entries(&settings, false, |_, _| false).is_empty());
+    }
+
+    #[test]
+    fn cloud_menu_lists_each_ready_profile_and_marks_only_the_active_one() {
+        use crate::transcription::remote::{Protocol, RemoteSettings};
+        let primary = CloudProfileId::Legacy;
+        let extra: CloudProfileId = "remote-0000000000000002".parse().unwrap();
+        let remote = |model: &str| RemoteSettings {
+            protocol: Protocol::OpenAi,
+            base_url: "http://localhost:8000/v1".into(),
+            model: model.into(),
+        };
+        let mut settings = AppSettings::default();
+        settings.save_cloud_profile(primary, remote("first"), "en");
+        settings.save_cloud_profile(extra, remote("second"), "fr");
+        settings.transcription.model = TranscriptionModelId::Remote;
+        let rows = |settings: &AppSettings, preparing| {
+            let mut rows = Vec::new();
+            add_cloud_entries(&mut rows, settings, preparing);
+            rows
+        };
+        let ready = rows(&settings, false);
+        assert_eq!(ready.len(), 2);
+        let (first, second) = (&ready[0], &ready[1]);
+        assert_eq!(
+            (first.profile, second.profile),
+            (Some(primary), Some(extra))
+        );
+        assert_ne!(first.wire_id(), second.wire_id());
+        assert!(first.enabled && !first.selected && first.title.contains("English"));
+        assert!(!second.enabled && second.selected && second.title.contains("French"));
+        assert!(rows(&settings, true).iter().all(|row| !row.enabled));
+        settings.select_cloud_profile(primary).unwrap();
+        let switched = rows(&settings, false);
+        assert!(switched[0].selected && switched[0].profile == Some(primary));
+        assert!(switched[1].enabled && switched[1].profile == Some(extra));
+        settings.transcription.model = TranscriptionModelId::ParakeetV2;
+        assert!(
+            rows(&settings, false)
+                .iter()
+                .all(|row| row.enabled && !row.selected)
+        );
     }
 
     #[cfg(not(target_os = "macos"))]

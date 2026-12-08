@@ -10,18 +10,20 @@ use rune_kit::{RadioGroup, RadioItem, TextInput};
 use zeroize::Zeroizing;
 
 use super::controls::{
-    ButtonKind, CardRow, METRICS, ModalWidth, Paint, button, button_enabled, icon_row, modal_panel,
-    modal_sheet, note, setting_row, value_button,
+    ButtonKind, CardRow, Choice, DEVICE_SELECT_WIDTH, METRICS, ModalWidth, Paint, button,
+    button_enabled, icon_row, modal_panel, modal_scroll_body, modal_sheet, note, select_sized,
+    setting_row, value_button,
 };
 use super::{Menu, Modal, Request, Ui};
+use crate::app_settings::CloudProfileId;
 use crate::desktop::i18n::en_zh;
 use crate::transcription::models::{
-    self as transcription_models, AUTO_LANGUAGE, LANGUAGES, TranscriptionModelId,
-    TranscriptionSelection,
+    self as transcription_models, LANGUAGES, TranscriptionModelId, TranscriptionSelection,
 };
 use crate::transcription::remote::{self, Protocol, RemoteSettings, RemoteTranscriber, key};
 
 const LANGUAGE_MENU: &str = "remote-language";
+const PROFILE_MENU: &str = "cloud-profile";
 
 enum Status {
     Testing(Receiver<Result<(), String>>),
@@ -32,6 +34,7 @@ enum Status {
 /// What the sheet holds while it is open.
 #[derive(Default)]
 pub(super) struct RemoteEditor {
+    profile: CloudProfileId,
     protocol: Protocol,
     base_url: TextEdit,
     /// A newly typed key; empty keeps the one saved for this server.
@@ -131,20 +134,24 @@ pub(super) fn missing(ui: &Ui, p: Paint) -> Option<(Option<(String, rune::Color)
 
 pub(super) fn open(ui: &mut Ui) {
     ui.open_modal(Modal::Remote);
-    let saved = &ui.settings.remote_transcription;
-    let selection = &ui.settings.transcription;
+    let active = ui.settings.active_cloud_profile();
+    edit_profile(ui, active);
+}
+
+fn edit_profile(ui: &mut Ui, id: CloudProfileId) {
+    let saved = ui
+        .settings
+        .cloud_profiles()
+        .find(|(saved, _)| *saved == id)
+        .map(|(_, settings)| settings.clone())
+        .unwrap_or_default();
     ui.remote = RemoteEditor {
+        profile: id,
         protocol: saved.protocol,
-        base_url: TextEdit::new(saved.base_url.clone()),
+        base_url: TextEdit::new(saved.base_url),
         key: TextEdit::default(),
-        model: TextEdit::new(saved.model.clone()),
-        // Auto hears Chinese and English in one sentence, so it is where a
-        // first setup starts.
-        language: if selection.model == TranscriptionModelId::Remote {
-            selection.language.clone()
-        } else {
-            AUTO_LANGUAGE.to_owned()
-        },
+        model: TextEdit::new(saved.model),
+        language: ui.settings.cloud_profile_language(id).to_owned(),
         status: None,
         preview: ui.remote.preview,
     };
@@ -155,7 +162,7 @@ pub(super) fn close(ui: &mut Ui) {
 }
 
 pub(super) fn on_close(ui: &mut Ui) {
-    if ui.open == Some(Menu::Pick(LANGUAGE_MENU)) {
+    if is_menu(ui.open) {
         ui.open = None;
     }
     ui.remote.key = TextEdit::default();
@@ -163,7 +170,7 @@ pub(super) fn on_close(ui: &mut Ui) {
 }
 
 pub(super) fn is_menu(menu: Option<Menu>) -> bool {
-    menu == Some(Menu::Pick(LANGUAGE_MENU))
+    matches!(menu, Some(Menu::Pick(LANGUAGE_MENU | PROFILE_MENU)))
 }
 
 /// A failure without the prefix the HUD needs: the sheet says whose it is.
@@ -177,7 +184,15 @@ fn test(ui: &mut Ui) {
         return;
     }
     let settings = ui.remote.draft();
-    let key = ui.remote.typed_key().or_else(|| key::load(&settings));
+    let typed = ui.remote.typed_key();
+    if typed.is_none()
+        && let Err(error) = ui
+            .settings
+            .check_cloud_destination(ui.remote.profile, &settings)
+    {
+        return fail(ui, &error.to_string());
+    }
+    let key = typed.or_else(|| key::load(&settings));
     let mut transcriber = match RemoteTranscriber::new(settings, key, &ui.remote.language) {
         Ok(transcriber) => transcriber,
         Err(error) => return fail(ui, &error.to_string()),
@@ -209,7 +224,16 @@ pub(super) fn poll(ui: &mut Ui) -> bool {
 
 /// Saves the server and its key, then switches dictation to it.
 fn save(ui: &mut Ui) {
+    if let Err(error) = ui.settings.check_cloud_switch(TranscriptionModelId::Remote) {
+        return fail(ui, &error.to_string());
+    }
     let settings = ui.remote.draft();
+    if let Err(error) = ui
+        .settings
+        .check_cloud_destination(ui.remote.profile, &settings)
+    {
+        return fail(ui, &error.to_string());
+    }
     let typed = ui.remote.typed_key();
     let has_key = typed.is_some() || key::load(&settings).is_some();
     if let Err(error) = settings.check(has_key) {
@@ -220,15 +244,17 @@ fn save(ui: &mut Ui) {
     {
         return fail(ui, &format!("{error:#}"));
     }
-    if !ui.update(|saved| saved.remote_transcription = settings.clone()) {
+    let profile = ui.remote.profile;
+    let language = ui.remote.language.clone();
+    if !ui.update(|saved| saved.save_cloud_profile(profile, settings, &language)) {
         let error = ui.error.clone().unwrap_or_default();
         return fail(ui, &error);
     }
     // The preparation below reads them before the host may have applied them.
-    remote::apply(&settings);
+    remote::apply(&ui.settings.remote_transcription);
     let selection = TranscriptionSelection {
         model: TranscriptionModelId::Remote,
-        language: ui.remote.language.clone(),
+        language,
     };
     super::onboarding_kit::live::use_remote(ui, &selection);
     ui.send(Request::ChooseModel {
@@ -272,7 +298,72 @@ fn protocols(ui: &Ui, p: Paint) -> El {
     )
 }
 
-/// The sheet, then its open language menu above it.
+/// Each choice carries its profile's ID: two profiles can even have the same
+/// model and host.
+fn profile_picker(ui: &Ui, p: Paint, menus: &mut Vec<El>) -> El {
+    let mut profiles: Vec<_> = ui.settings.cloud_profiles().collect();
+    profiles.sort_by_key(|(id, _)| *id);
+    let add = en_zh("Add profile…", "添加配置…");
+    let mut current = add.to_owned();
+    let mut choices = Vec::new();
+    for (id, settings) in profiles {
+        let selected = id == ui.remote.profile;
+        let model = settings.model.trim().to_owned();
+        if selected {
+            current.clone_from(&model);
+        }
+        choices.push(Choice {
+            label: model,
+            detail: settings.key_account(),
+            selected,
+            choose: Box::new(move |ui| {
+                ui.open = None;
+                edit_profile(ui, id);
+            }),
+        });
+    }
+    choices.push(Choice {
+        label: add.to_owned(),
+        detail: None,
+        selected: false,
+        choose: Box::new(|ui| {
+            ui.open = None;
+            match ui.settings.new_cloud_profile_id() {
+                Ok(id) => edit_profile(ui, id),
+                Err(error) => fail(ui, &error.to_string()),
+            }
+        }),
+    });
+    let name = en_zh("Cloud profile", "云端配置");
+    let menu = Menu::Pick(PROFILE_MENU);
+    let picker = select_sized(
+        p,
+        PROFILE_MENU,
+        name,
+        &current,
+        None,
+        ui.open == Some(menu),
+        choices,
+        move |ui| super::settings::toggle_menu(ui, menu),
+        menus,
+        DEVICE_SELECT_WIDTH,
+    );
+    setting_row(p, "cloud-profile-row", name, None, picker)
+}
+
+/// Deletes the profile the sheet shows and goes back to the one in use. Its
+/// server's key stays in the Keychain, so adding it again needs no new key.
+fn delete(ui: &mut Ui) {
+    let id = ui.remote.profile;
+    if !ui.update(|saved| saved.delete_cloud_profile(id)) {
+        let error = ui.error.clone().unwrap_or_default();
+        return fail(ui, &error);
+    }
+    let active = ui.settings.active_cloud_profile();
+    edit_profile(ui, active);
+}
+
+/// The sheet, then its open pickers above it.
 pub(super) fn modal(ui: &Ui, p: Paint) -> Vec<El> {
     let editor = &ui.remote;
     let base_url = en_zh("Base URL", "Base URL");
@@ -307,6 +398,7 @@ pub(super) fn modal(ui: &Ui, p: Paint) -> Vec<El> {
     );
 
     let mut body = vec![
+        profile_picker(ui, p, &mut menus),
         protocols(ui, p),
         field(
             p,
@@ -371,15 +463,24 @@ pub(super) fn modal(ui: &Ui, p: Paint) -> Vec<El> {
     };
     body.push(note("remote-status", status, color));
 
-    let footer = vec![
-        button_enabled(
+    let mut footer = vec![button_enabled(
+        p,
+        "remote-test",
+        en_zh("Test", "测试连接"),
+        ButtonKind::Secondary,
+        !matches!(editor.status, Some(Status::Testing(_))),
+        |ui: &mut Ui, _| test(ui),
+    )];
+    if ui.settings.can_delete_cloud_profile(editor.profile) {
+        footer.push(button(
             p,
-            "remote-test",
-            en_zh("Test", "测试连接"),
+            "remote-delete",
+            en_zh("Delete", "删除"),
             ButtonKind::Secondary,
-            !matches!(editor.status, Some(Status::Testing(_))),
-            |ui: &mut Ui, _| test(ui),
-        ),
+            |ui: &mut Ui, _| delete(ui),
+        ));
+    }
+    footer.extend([
         el().key("spacer").grow(1.0),
         button(
             p,
@@ -396,13 +497,13 @@ pub(super) fn modal(ui: &Ui, p: Paint) -> Vec<El> {
             |ui: &mut Ui, _| save(ui),
         )
         .default_button(),
-    ];
+    ]);
     let panel = modal_panel(
         p,
         "remote-transcription-sheet",
         en_zh("Cloud transcription", "云端转写"),
         ModalWidth::Narrow,
-        body,
+        vec![modal_scroll_body(p, "cloud-profile-body", body)],
         footer,
     );
     let mut layers = Vec::from(modal_sheet(p, "remote", panel, close));
@@ -421,6 +522,65 @@ pub(super) fn fixture(ui: &mut Ui, sheet: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cloud_profile_editor_adds_edits_and_cancels_without_overwriting_other_models() {
+        let mut ui = Ui::fixture_base();
+        open(&mut ui);
+        ui.remote.choose_protocol(Protocol::OpenAi);
+        ui.remote.base_url = TextEdit::new("https://first.example/v1".to_owned());
+        ui.remote.model = TextEdit::new("first".to_owned());
+        save(&mut ui);
+        open(&mut ui);
+        let second = ui.settings.new_cloud_profile_id().unwrap();
+        edit_profile(&mut ui, second);
+        ui.remote.choose_protocol(Protocol::OpenAi);
+        ui.remote.base_url = TextEdit::new("https://second.example/v1".to_owned());
+        ui.remote.model = TextEdit::new("second".to_owned());
+        save(&mut ui);
+        assert_eq!(ui.settings.cloud_profiles().count(), 2);
+        assert_eq!(ui.settings.active_cloud_profile(), second);
+        open(&mut ui);
+        assert_eq!(ui.remote.model.text, "second");
+        ui.remote.key = TextEdit::new("discarded draft".to_owned());
+        edit_profile(&mut ui, CloudProfileId::Legacy);
+        assert!(ui.remote.typed_key().is_none());
+        assert_eq!(ui.remote.model.text, "first");
+        ui.remote.model = TextEdit::new("not saved".to_owned());
+        close(&mut ui);
+        assert_eq!(ui.settings.active_cloud_profile(), second);
+        assert_eq!(ui.settings.remote_transcription.model, "second");
+        assert!(
+            ui.settings
+                .cloud_profiles()
+                .any(|(id, model)| id == CloudProfileId::Legacy && model.model == "first")
+        );
+    }
+
+    #[test]
+    fn deleting_a_profile_leaves_the_one_in_use_alone() {
+        let mut ui = Ui::fixture_base();
+        open(&mut ui);
+        let first = ui.remote.profile;
+        let second = ui.settings.new_cloud_profile_id().unwrap();
+        edit_profile(&mut ui, second);
+        assert!(!ui.settings.can_delete_cloud_profile(second), "not saved");
+        ui.remote.choose_protocol(Protocol::OpenAi);
+        ui.remote.model = TextEdit::new("second".to_owned());
+        save(&mut ui);
+        assert!(!ui.settings.can_delete_cloud_profile(second), "in use");
+        open(&mut ui);
+        delete(&mut ui);
+        assert_eq!(ui.settings.cloud_profiles().count(), 2);
+
+        edit_profile(&mut ui, first);
+        assert!(ui.settings.can_delete_cloud_profile(first));
+        delete(&mut ui);
+        let left: Vec<_> = ui.settings.cloud_profiles().map(|(id, _)| id).collect();
+        assert_eq!(left, [second]);
+        assert_eq!(ui.remote.profile, second);
+        assert_eq!(ui.settings.remote_transcription.model, "second");
+    }
 
     #[test]
     fn switching_protocol_keeps_an_address_the_person_typed() {

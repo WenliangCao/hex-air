@@ -26,6 +26,7 @@ mod labs;
 mod meeting_folder;
 mod meetings;
 mod microphone_key;
+mod model_profiles;
 mod persistence;
 mod screenshots;
 #[cfg(target_os = "linux")]
@@ -51,6 +52,7 @@ pub use meeting_folder::default_meeting_output_folder;
 pub use meetings::*;
 #[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 pub(crate) use microphone_key::{MicrophoneKey, MicrophoneKeyTap};
+pub(crate) use model_profiles::CloudProfileId;
 #[cfg_attr(not(target_os = "macos"), allow(unused_imports))]
 pub use screenshots::{
     ExportSize, MaxResolution, RECORD_MICROPHONE_DEFAULT, RECORD_MICROPHONE_NONE, RecordKind,
@@ -350,6 +352,7 @@ pub struct AppSettings {
     pub transcription: TranscriptionSelection,
     /// Hex Air: the server `TranscriptionModelId::Remote` sends audio to.
     pub remote_transcription: crate::transcription::remote::RemoteSettings,
+    pub(crate) cloud_profile_catalog: model_profiles::CloudProfileCatalog,
     pub chinese_script: ChineseScript,
     #[serde(default = "chinese::default_cjk_spacing")]
     pub cjk_spacing: bool,
@@ -519,6 +522,7 @@ impl Default for AppSettings {
             show_dock_icon: true,
             transcription: default_transcription(),
             remote_transcription: Default::default(),
+            cloud_profile_catalog: Default::default(),
             chinese_script: ChineseScript::default(),
             cjk_spacing: chinese::default_cjk_spacing(),
             clean_up_what_i_say: dictation_defaults::default_clean_up_what_i_say(),
@@ -616,13 +620,6 @@ impl AppSettings {
             model: id,
             language: model.language_for(&self.transcription.language).into(),
         }
-    }
-
-    pub fn remember_transcription(&mut self, selection: TranscriptionSelection) {
-        self.transcription_recents.push(self.transcription.clone());
-        self.transcription_recents.push(selection.clone());
-        self.normalize_transcription_recents();
-        self.transcription = selection;
     }
 
     fn normalize_transcription_recents(&mut self) {
@@ -2942,6 +2939,43 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn cloud_profile_stale_edit_never_merges_one_servers_model_into_another() {
+        use crate::transcription::remote::{Protocol, RemoteSettings};
+        let dir = TestSettingsDir::new("cloud-profile-conflict");
+        let base = AppSettings::load_from(&dir.path).unwrap();
+        let mut menu = base.clone();
+        let id = menu.new_cloud_profile_id().unwrap();
+        let selected = RemoteSettings {
+            protocol: Protocol::OpenAi,
+            base_url: "https://second.example/v1".into(),
+            model: "second".into(),
+        };
+        menu.save_cloud_profile(id, selected.clone(), "de");
+        base.update_at(&menu, &dir.path, crate::policy::Policy::default())
+            .unwrap();
+
+        let mut editor = base.clone();
+        editor.remote_transcription.model = "belongs-to-first".into();
+        assert!(
+            base.update_at(&editor, &dir.path, crate::policy::Policy::default())
+                .is_err()
+        );
+        let on_disk: AppSettings = serde_json::from_slice(&fs::read(&dir.path).unwrap()).unwrap();
+        assert_eq!(on_disk.active_cloud_profile(), id);
+        assert_eq!(on_disk.remote_transcription, selected);
+
+        // A deleted profile leaves the file too, rather than merging back in.
+        let base = AppSettings::load_from(&dir.path).unwrap();
+        let mut edited = base.clone();
+        edited.delete_cloud_profile(Default::default());
+        base.update_at(&edited, &dir.path, crate::policy::Policy::default())
+            .unwrap();
+        let on_disk: AppSettings = serde_json::from_slice(&fs::read(&dir.path).unwrap()).unwrap();
+        let left: Vec<_> = on_disk.cloud_profiles().map(|(id, _)| id).collect();
+        assert_eq!(left, [id]);
     }
 
     #[test]

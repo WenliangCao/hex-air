@@ -279,3 +279,46 @@ fn the_remote_model_supports_auto_and_every_language() {
     assert_eq!(model.download_bytes(), None);
     assert_eq!("remote".parse::<TranscriptionModelId>().unwrap(), model.id);
 }
+
+#[test]
+fn cloud_profile_switch_routes_two_clips_without_retargeting_an_existing_session() {
+    use crate::app_settings::{AppSettings, CloudProfileId};
+    let (a, server_a) = serve(vec![(200, r#"{"text":"first"}"#)]);
+    let (b, server_b) = serve(vec![(200, r#"{"text":"second"}"#)]);
+    let config = |url, model: &str| RemoteSettings {
+        protocol: Protocol::OpenAi,
+        base_url: url,
+        model: model.to_owned(),
+    };
+    let mut settings = AppSettings::default();
+    settings.save_cloud_profile(CloudProfileId::Legacy, config(a, "model-a"), "zh");
+    let other = settings.new_cloud_profile_id().unwrap();
+    settings.save_cloud_profile(other, config(b, "model-b"), "de");
+    settings
+        .select_cloud_profile(CloudProfileId::Legacy)
+        .unwrap();
+    let session = |settings: &AppSettings| {
+        RemoteTranscriber::new(
+            settings.remote_transcription.clone(),
+            None,
+            &settings.transcription.language,
+        )
+        .unwrap()
+    };
+    let mut first = session(&settings);
+    settings.select_cloud_profile(other).unwrap();
+    let restarted: AppSettings =
+        serde_json::from_slice(&serde_json::to_vec(&settings).unwrap()).unwrap();
+    assert_eq!(
+        session(&restarted).transcribe(&[0.0; 320]).unwrap(),
+        "second"
+    );
+    assert_eq!(first.transcribe(&[0.0; 320]).unwrap(), "first");
+    for (server, model, lang) in [(server_a, "model-a", "zh"), (server_b, "model-b", "de")] {
+        let requests = server.join().unwrap();
+        assert_eq!(requests.len(), 1);
+        let body = requests[0].body_text();
+        assert!(body.contains(&format!("\r\n\r\n{model}\r\n")));
+        assert!(body.contains(&format!("\r\n\r\n{lang}\r\n")));
+    }
+}
