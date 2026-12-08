@@ -11,7 +11,7 @@ use zeroize::Zeroizing;
 
 use super::controls::{
     ButtonKind, CardRow, METRICS, ModalWidth, Paint, button, button_enabled, icon_row, modal_panel,
-    modal_sheet, note, setting_row, value_button,
+    modal_scroll_body, modal_sheet, note, setting_row, value_button,
 };
 use super::{Menu, Modal, Request, Ui};
 use crate::app_settings::{AppSettings, CloudProfileId};
@@ -474,7 +474,7 @@ pub(super) fn modal(ui: &Ui, p: Paint) -> Vec<El> {
         "remote-transcription-sheet",
         en_zh("Cloud transcription", "云端转写"),
         ModalWidth::Narrow,
-        body,
+        vec![modal_scroll_body(p, "cloud-profile-body", body)],
         footer,
     );
     let mut layers = Vec::from(modal_sheet(p, "remote", panel, close));
