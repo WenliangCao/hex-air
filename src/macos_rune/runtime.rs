@@ -203,8 +203,27 @@ impl Runtime {
             }
             Request::SelectInstalledModel(model) => {
                 self.reload_settings();
+                if let Err(error) = self.settings.check_cloud_switch(model) {
+                    self.preparation.set_error(Some(error.to_string()));
+                    return;
+                }
                 self.manual_choice();
                 self.start_preparation(self.settings.transcription_for_model(model), true);
+            }
+            Request::SelectCloudProfile(id) => {
+                self.reload_settings();
+                let mut candidate = self.settings.clone();
+                match candidate
+                    .select_cloud_profile(id)
+                    .and_then(|()| self.settings.update(&candidate))
+                {
+                    Ok(saved) => {
+                        self.settings = saved;
+                        self.manual_choice();
+                        self.start_preparation(self.settings.transcription.clone(), true);
+                    }
+                    Err(error) => self.preparation.set_error(Some(error.to_string())),
+                }
             }
             Request::UseInstalledSelection(selection) => {
                 self.manual_choice();

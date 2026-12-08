@@ -27,6 +27,7 @@ pub(crate) enum Request {
     },
     /// The menu bar's model list: only installed models, never a download.
     SelectInstalledModel(TranscriptionModelId),
+    SelectCloudProfile(crate::app_settings::CloudProfileId),
     /// `hex model use`: this exact selection, installed only, never a download.
     UseInstalledSelection(TranscriptionSelection),
     /// Labs › Model switch shortcut, or `hex model switch`: swap the dictation

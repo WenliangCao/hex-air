@@ -334,6 +334,21 @@ impl AppSettings {
         if issue.is_some() {
             return Err(eyre!("Settings couldn't be read. Nothing was saved."));
         }
+        // The menu and the open editor can switch profiles independently.
+        // Never field-merge one provider's endpoint with another's model.
+        let cloud_changed = |a: &Self, b: &Self| {
+            a.cloud_profile_catalog != b.cloud_profile_catalog
+                || a.remote_transcription != b.remote_transcription
+        };
+        if cloud_changed(self, candidate) && cloud_changed(self, &current) {
+            return Err(eyre!(
+                "{}",
+                crate::desktop::i18n::en_zh(
+                    "Cloud profiles changed. Reopen cloud settings and try again.",
+                    "云端配置已更改，请重新打开云端设置后再试。",
+                )
+            ));
+        }
         let mut merged = json(&current)?;
         merge(&mut merged, &json(self)?, &json(candidate)?);
         let mut merged: Self = serde_json::from_value(merged)?;
